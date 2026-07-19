@@ -1,0 +1,1250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LEX · Prototype</title>
+  <style>
+    :root {
+      --bg: #c8cdd4;
+      --desk: #b8bec8;
+      --panel: rgba(246, 247, 249, 0.96);
+      --panel-border: rgba(0, 0, 0, 0.08);
+      --line: rgba(0, 0, 0, 0.08);
+      --text: #1d1d1f;
+      --muted: #6e6e73;
+      --accent: #007aff;
+      --soft: #e8eaee;
+      --shadow: 0 18px 48px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.08);
+      --radius: 12px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      font-family: var(--sans);
+      color: var(--text);
+      background:
+        radial-gradient(1200px 600px at 50% -10%, #d8dde5 0%, transparent 60%),
+        linear-gradient(180deg, var(--bg), var(--desk));
+      overflow: hidden;
+    }
+
+    /* desktop chrome */
+    .menubar {
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      background: rgba(255, 255, 255, 0.55);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+      font-size: 12px;
+      color: #333;
+      user-select: none;
+    }
+    .menubar .left, .menubar .right { display: flex; gap: 14px; align-items: center; }
+    .lex-icon {
+      width: 16px; height: 16px; border-radius: 4px;
+      background: #1d1d1f; color: #fff;
+      display: grid; place-items: center;
+      font-size: 8px; font-weight: 700; letter-spacing: 0.02em;
+    }
+
+    .stage {
+      height: calc(100% - 28px);
+      position: relative;
+      display: grid;
+      place-items: center;
+    }
+
+    /* fake desktop content */
+    .wallpaper-copy {
+      position: absolute;
+      inset: 80px 80px auto auto;
+      width: 360px;
+      padding: 22px 24px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.55);
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      color: #444;
+      line-height: 1.55;
+      font-size: 14px;
+      pointer-events: none;
+    }
+    .wallpaper-copy h2 {
+      margin: 0 0 8px;
+      font-size: 15px;
+      color: #222;
+      font-weight: 600;
+    }
+
+    /* control strip */
+    .controls {
+      position: absolute;
+      left: 24px;
+      bottom: 24px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      max-width: 420px;
+      z-index: 5;
+    }
+    .controls button {
+      appearance: none;
+      border: 1px solid rgba(0, 0, 0, 0.1);
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(10px);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font: 12px/1 var(--sans);
+      color: #222;
+      cursor: pointer;
+    }
+    .controls button.active {
+      background: #1d1d1f;
+      color: #fff;
+      border-color: #1d1d1f;
+    }
+    .hint {
+      position: absolute;
+      right: 24px;
+      bottom: 24px;
+      font-size: 12px;
+      color: #4a4a4f;
+      background: rgba(255, 255, 255, 0.7);
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      border-radius: 8px;
+      padding: 10px 12px;
+      max-width: 280px;
+      line-height: 1.45;
+    }
+    .hint kbd {
+      font-family: var(--mono);
+      font-size: 11px;
+      background: #eee;
+      border-radius: 4px;
+      padding: 1px 5px;
+      border: 1px solid #ddd;
+    }
+
+    /* Translate panel */
+    .panel {
+      width: 420px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      transform: translateY(0);
+      transition: opacity .16s ease, transform .16s ease;
+    }
+    .panel.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.45);
+    }
+    .tool {
+      height: 26px;
+      min-width: 26px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+    .tool:hover { background: var(--soft); color: var(--text); }
+    .tool.icon { width: 26px; padding: 0; font-size: 13px; }
+    .lang {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-left: 2px;
+    }
+    .lang select {
+      appearance: none;
+      border: none;
+      background: transparent;
+      font: 12px/1 var(--sans);
+      color: var(--text);
+      padding: 4px 2px;
+      cursor: pointer;
+    }
+    .spacer { flex: 1; }
+    .service {
+      font-size: 11px;
+      color: var(--muted);
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: var(--soft);
+    }
+
+    .source {
+      padding: 12px 14px 10px;
+      border-bottom: 1px solid var(--line);
+    }
+    .source textarea {
+      width: 100%;
+      border: none;
+      resize: none;
+      outline: none;
+      background: transparent;
+      font: 15px/1.45 var(--sans);
+      color: var(--text);
+      min-height: 72px;
+    }
+    .source textarea::placeholder { color: #a1a1a6; }
+    .source-actions {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 2px;
+    }
+    .copy-btn {
+      position: relative;
+      width: 26px;
+      height: 26px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      display: inline-grid;
+      place-items: center;
+      padding: 0;
+    }
+    .copy-btn:hover { background: var(--soft); color: var(--text); }
+    .copy-btn:disabled { opacity: 0.35; cursor: default; }
+    .copy-btn:disabled:hover { background: transparent; color: var(--muted); }
+    .copy-btn svg { width: 14px; height: 14px; display: block; }
+    .copy-btn::after {
+      content: attr(data-tip);
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% + 6px);
+      transform: translateX(-50%);
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: rgba(30, 30, 32, 0.92);
+      color: #fff;
+      font-size: 11px;
+      line-height: 1;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .12s ease;
+    }
+    .copy-btn:hover:not(:disabled)::after { opacity: 1; }
+
+    .result {
+      padding: 12px 14px 14px;
+      min-height: 88px;
+    }
+    .result-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .result .label {
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .result .text {
+      font-size: 15px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+    }
+    .result.empty .text { color: #a1a1a6; }
+
+    /* Pure OCR panel */
+    .ocr-panel {
+      width: 420px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      display: none;
+    }
+    .ocr-panel.on { display: block; }
+    .ocr-panel .toolbar .title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      margin-left: 2px;
+    }
+    .ocr-body {
+      padding: 12px 14px 14px;
+    }
+    .ocr-body textarea {
+      width: 100%;
+      border: none;
+      resize: none;
+      outline: none;
+      background: transparent;
+      font: 15px/1.45 var(--sans);
+      color: var(--text);
+      min-height: 140px;
+    }
+    .ocr-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 4px;
+      min-height: 26px;
+    }
+    .ocr-status {
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .ocr-status.copied { color: #0a64d8; }
+    .ocr-status.dirty { color: #a15c00; }
+
+    /* OCR overlay */
+    .ocr-mask {
+      position: absolute;
+      inset: 0;
+      background: rgba(20, 22, 28, 0.42);
+      display: none;
+      z-index: 3;
+      cursor: crosshair;
+    }
+    .ocr-mask.on { display: block; }
+    .ocr-box {
+      position: absolute;
+      left: 58%;
+      top: 18%;
+      width: 300px;
+      height: 110px;
+      border: 2px solid #fff;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.28);
+      border-radius: 2px;
+    }
+    .ocr-tip {
+      position: absolute;
+      left: 50%;
+      top: 40px;
+      transform: translateX(-50%);
+      color: #fff;
+      font-size: 13px;
+      letter-spacing: 0.02em;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+
+    .diff {
+      position: absolute;
+      top: 48px;
+      left: 24px;
+      width: 260px;
+      font-size: 12px;
+      line-height: 1.45;
+      color: #333;
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .diff h3 {
+      margin: 0 0 8px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      color: #666;
+    }
+    .diff ul { margin: 0; padding-left: 16px; }
+    .diff li { margin: 4px 0; }
+
+    /* Settings / Preferences */
+    .prefs {
+      width: 680px;
+      height: 460px;
+      background: #f2f2f4;
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      display: none;
+      overflow: hidden;
+      grid-template-columns: 168px 1fr;
+      grid-template-rows: 44px 1fr;
+    }
+    .prefs.on { display: grid; }
+    .prefs-titlebar {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 14px;
+      background: rgba(255, 255, 255, 0.72);
+      border-bottom: 1px solid var(--line);
+      font-size: 13px;
+      font-weight: 600;
+      user-select: none;
+    }
+    .traffic {
+      display: flex;
+      gap: 7px;
+      margin-right: 6px;
+    }
+    .traffic span {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #ddd;
+    }
+    .traffic .r { background: #ff5f57; }
+    .traffic .y { background: #febc2e; }
+    .traffic .g { background: #28c840; }
+
+    .prefs-nav {
+      background: rgba(236, 236, 239, 0.95);
+      border-right: 1px solid var(--line);
+      padding: 10px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .prefs-nav button {
+      appearance: none;
+      border: none;
+      background: transparent;
+      text-align: left;
+      padding: 8px 10px;
+      border-radius: 7px;
+      font: 12.5px/1.2 var(--sans);
+      color: var(--text);
+      cursor: pointer;
+    }
+    .prefs-nav button.active {
+      background: #fff;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.04);
+      font-weight: 600;
+    }
+
+    .prefs-body {
+      padding: 18px 22px;
+      overflow: auto;
+      background: #f7f7f8;
+    }
+    .prefs-pane { display: none; }
+    .prefs-pane.active { display: block; }
+    .prefs-pane h2 {
+      margin: 0 0 14px;
+      font-size: 15px;
+      font-weight: 650;
+    }
+    .group {
+      background: #fff;
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: 14px;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 11px 14px;
+      min-height: 42px;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+      font-size: 13px;
+    }
+    .row:last-child { border-bottom: none; }
+    .row .desc {
+      display: block;
+      margin-top: 3px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .row select, .row .hotkey, .row .field {
+      font: 12px/1 var(--sans);
+      border: 1px solid rgba(0, 0, 0, 0.1);
+      background: #f5f5f7;
+      border-radius: 6px;
+      padding: 6px 10px;
+      color: var(--text);
+      min-width: 120px;
+    }
+    .row .field {
+      min-width: 180px;
+      outline: none;
+    }
+    .row .field::placeholder { color: #a1a1a6; }
+    .row .hotkey {
+      font-family: var(--mono);
+      text-align: center;
+      min-width: 96px;
+      cursor: pointer;
+    }
+    .row[hidden] { display: none; }
+    .toggle {
+      width: 38px;
+      height: 22px;
+      border-radius: 999px;
+      background: #d1d1d6;
+      position: relative;
+      border: none;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background .15s ease;
+    }
+    .toggle.on { background: var(--accent); }
+    .toggle::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+      transition: transform .15s ease;
+    }
+    .toggle.on::after { transform: translateX(16px); }
+    .about {
+      text-align: center;
+      padding: 28px 12px 8px;
+    }
+    .about .mark {
+      width: 64px;
+      height: 64px;
+      border-radius: 14px;
+      background: #1d1d1f;
+      color: #fff;
+      display: grid;
+      place-items: center;
+      margin: 0 auto 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    .about .name { font-size: 18px; font-weight: 650; }
+    .about .ver { margin-top: 4px; color: var(--muted); font-size: 12px; }
+    .about .blurb {
+      margin: 14px auto 0;
+      max-width: 320px;
+      color: #555;
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+
+    .section-label {
+      margin: 16px 0 8px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      letter-spacing: 0.02em;
+    }
+    .section-label:first-child { margin-top: 0; }
+    .svc-list { display: flex; flex-direction: column; gap: 8px; }
+    .svc-card {
+      background: #fff;
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .svc-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .svc-name { font-size: 13px; font-weight: 600; }
+    .svc-tag {
+      margin-left: 6px;
+      font-size: 10px;
+      font-weight: 500;
+      color: var(--muted);
+      background: var(--soft);
+      border-radius: 4px;
+      padding: 1px 5px;
+    }
+    .svc-meta {
+      margin-top: 4px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .svc-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .svc-actions .link {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--accent);
+      font: 12px/1 var(--sans);
+      cursor: pointer;
+      padding: 4px;
+    }
+    .svc-actions .link.danger { color: #d70015; }
+    .svc-form {
+      background: #fff;
+      border: 1px dashed rgba(0, 0, 0, 0.12);
+      border-radius: 10px;
+      padding: 12px;
+      margin-top: 8px;
+    }
+    .svc-form[hidden] { display: none; }
+    .svc-form .field-row {
+      display: grid;
+      grid-template-columns: 72px 1fr;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 12px;
+    }
+    .svc-form .field-row input {
+      font: 12px/1 var(--sans);
+      border: 1px solid rgba(0, 0, 0, 0.1);
+      background: #f5f5f7;
+      border-radius: 6px;
+      padding: 7px 10px;
+      outline: none;
+    }
+    .svc-form .form-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .btn {
+      appearance: none;
+      border: 1px solid rgba(0, 0, 0, 0.1);
+      background: #f5f5f7;
+      border-radius: 7px;
+      padding: 6px 12px;
+      font: 12px/1 var(--sans);
+      cursor: pointer;
+      color: var(--text);
+    }
+    .btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .btn.block {
+      width: 100%;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="menubar">
+    <div class="left">
+      <strong></strong>
+      <span>LEX</span>
+      <span>文件</span>
+      <span>编辑</span>
+    </div>
+    <div class="right">
+      <span>Tue 19:45</span>
+      <div class="lex-icon" title="LEX">LX</div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="diff" id="diffBox">
+      <h3>要点</h3>
+      <ul id="diffList">
+        <li>输入翻译 / OCR 翻译 / 纯 OCR 三条入口</li>
+        <li>纯 OCR：识别完成默认复制，改后手动再复制</li>
+        <li>默认系统翻译与系统 OCR，零配置</li>
+      </ul>
+    </div>
+
+    <div class="wallpaper-copy">
+      <h2>Sample document</h2>
+      The quick brown fox jumps over the lazy dog. Lexicon tools should feel instant — capture text, understand meaning, dismiss.
+    </div>
+
+    <div class="ocr-mask" id="ocrMask">
+      <div class="ocr-tip">拖拽选择识别区域 · 松手完成</div>
+      <div class="ocr-box"></div>
+    </div>
+
+    <div class="prefs" id="prefs">
+      <div class="prefs-titlebar">
+        <div class="traffic"><span class="r"></span><span class="y"></span><span class="g"></span></div>
+        LEX 设置
+      </div>
+      <nav class="prefs-nav" id="prefsNav">
+        <button type="button" class="active" data-pane="general">通用</button>
+        <button type="button" data-pane="hotkeys">快捷键</button>
+        <button type="button" data-pane="translate">翻译</button>
+        <button type="button" data-pane="ocr">OCR</button>
+        <button type="button" data-pane="about">关于</button>
+      </nav>
+      <div class="prefs-body">
+        <section class="prefs-pane active" id="pane-general">
+          <h2>通用</h2>
+          <div class="group">
+            <div class="row">
+              <div>
+                登录时启动
+                <span class="desc">开机后自动在后台驻留菜单栏</span>
+              </div>
+              <button type="button" class="toggle on" aria-pressed="true" onclick="this.classList.toggle('on')"></button>
+            </div>
+            <div class="row">
+              <div>
+                显示菜单栏图标
+                <span class="desc">关闭后仅可通过快捷键唤起</span>
+              </div>
+              <button type="button" class="toggle on" aria-pressed="true" onclick="this.classList.toggle('on')"></button>
+            </div>
+            <div class="row">
+              <div>
+                失焦自动关闭
+                <span class="desc">点击面板外区域时收起翻译窗</span>
+              </div>
+              <button type="button" class="toggle on" aria-pressed="true" onclick="this.classList.toggle('on')"></button>
+            </div>
+          </div>
+        </section>
+
+        <section class="prefs-pane" id="pane-hotkeys">
+          <h2>快捷键</h2>
+          <div class="group">
+            <div class="row">
+              <div>
+                输入翻译
+                <span class="desc">弹出面板，聚焦输入框</span>
+              </div>
+              <button type="button" class="hotkey">⌥ A</button>
+            </div>
+            <div class="row">
+              <div>
+                截图 OCR 翻译
+                <span class="desc">框选识别后写入输入框并翻译</span>
+              </div>
+              <button type="button" class="hotkey">⌥ S</button>
+            </div>
+            <div class="row">
+              <div>
+                纯 OCR
+                <span class="desc">框选识别后弹出结果；默认复制，改后手动再复制</span>
+              </div>
+              <button type="button" class="hotkey">⇧ ⌥ S</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="prefs-pane" id="pane-translate">
+          <h2>翻译</h2>
+          <div class="group">
+            <div class="row">
+              <div>
+                默认目标语言
+                <span class="desc">源语言默认自动检测</span>
+              </div>
+              <select>
+                <option>中文</option>
+                <option>English</option>
+                <option>日本語</option>
+              </select>
+            </div>
+            <div class="row">
+              <div>
+                当前翻译服务
+                <span class="desc">仅显示已启用的服务</span>
+              </div>
+              <select id="currentTranslate"></select>
+            </div>
+            <div class="row">
+              <div>
+                OCR 后自动翻译
+                <span class="desc">截图 OCR 翻译流程中，识别完成即翻译</span>
+              </div>
+              <button type="button" class="toggle on" aria-pressed="true" onclick="this.classList.toggle('on')"></button>
+            </div>
+          </div>
+
+          <div class="section-label">翻译服务管理</div>
+          <div class="svc-list" id="translateSvcList"></div>
+          <button type="button" class="btn block" id="addTranslateBtn">添加翻译服务</button>
+          <div class="svc-form" id="translateForm" hidden>
+            <div class="field-row"><span>名称</span><input id="tfName" placeholder="例如 OpenAI" /></div>
+            <div class="field-row"><span>API Key</span><input id="tfKey" type="password" placeholder="必填" /></div>
+            <div class="field-row"><span>Base URL</span><input id="tfUrl" placeholder="可选" /></div>
+            <div class="form-actions">
+              <button type="button" class="btn" id="tfCancel">取消</button>
+              <button type="button" class="btn primary" id="tfSave">保存</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="prefs-pane" id="pane-ocr">
+          <h2>OCR</h2>
+          <div class="group">
+            <div class="row">
+              <div>
+                当前 OCR 服务
+                <span class="desc">仅显示已启用的服务</span>
+              </div>
+              <select id="currentOcr"></select>
+            </div>
+          </div>
+
+          <div class="section-label">OCR 服务管理</div>
+          <div class="svc-list" id="ocrSvcList"></div>
+          <button type="button" class="btn block" id="addOcrBtn">添加 OCR 服务</button>
+          <div class="svc-form" id="ocrForm" hidden>
+            <div class="field-row"><span>名称</span><input id="ofName" placeholder="例如 云 OCR" /></div>
+            <div class="field-row"><span>API Key</span><input id="ofKey" type="password" placeholder="必填" /></div>
+            <div class="field-row"><span>Base URL</span><input id="ofUrl" placeholder="可选" /></div>
+            <div class="form-actions">
+              <button type="button" class="btn" id="ofCancel">取消</button>
+              <button type="button" class="btn primary" id="ofSave">保存</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="prefs-pane" id="pane-about">
+          <h2>关于</h2>
+          <div class="about">
+            <div class="mark">LEX</div>
+            <div class="name">LEX</div>
+            <div class="ver">Version 0.1.0 · Prototype</div>
+            <p class="blurb">菜单栏翻译 / OCR 工具。输入翻译、截图 OCR 翻译、纯 OCR。</p>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div class="panel" id="panel">
+      <div class="toolbar">
+        <button class="tool icon" title="钉住">📌</button>
+        <div class="lang">
+          <select aria-label="源语言">
+            <option>自动检测</option>
+            <option>English</option>
+            <option>中文</option>
+          </select>
+          <span style="color:#999">→</span>
+          <select aria-label="目标语言">
+            <option>中文</option>
+            <option>English</option>
+            <option>日本語</option>
+          </select>
+        </div>
+        <div class="spacer"></div>
+        <span class="service">系统翻译</span>
+        <button class="tool icon" title="关闭" onclick="hidePanel()">✕</button>
+      </div>
+
+      <div class="source">
+        <textarea id="input" placeholder="输入文本，Enter 翻译"></textarea>
+        <div class="source-actions">
+          <button class="copy-btn" type="button" data-tip="复制" aria-label="复制" id="copySource" disabled>
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="1.4"/>
+              <path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5" stroke="currentColor" stroke-width="1.4"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="result empty" id="result">
+        <div class="result-head">
+          <div class="label">译文</div>
+          <button class="copy-btn" type="button" data-tip="复制" aria-label="复制" id="copyResult" disabled>
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="1.4"/>
+              <path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5" stroke="currentColor" stroke-width="1.4"/>
+            </svg>
+          </button>
+        </div>
+        <div class="text" id="resultText">等待输入…</div>
+      </div>
+    </div>
+
+    <div class="ocr-panel" id="ocrPanel">
+      <div class="toolbar">
+        <button class="tool icon" title="钉住">📌</button>
+        <span class="title">OCR</span>
+        <div class="spacer"></div>
+        <span class="service">系统 OCR</span>
+        <button class="tool icon" title="关闭" onclick="hideOcrPanel()">✕</button>
+      </div>
+      <div class="ocr-body">
+        <textarea id="ocrInput" placeholder="识别结果"></textarea>
+        <div class="ocr-foot">
+          <span class="ocr-status" id="ocrStatus"></span>
+          <button class="copy-btn" type="button" data-tip="复制" aria-label="复制" id="copyOcr" disabled>
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="1.4"/>
+              <path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5" stroke="currentColor" stroke-width="1.4"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="active" data-scene="idle" onclick="setScene('idle')">1 输入翻译</button>
+      <button data-scene="typed" onclick="setScene('typed')">2 已译</button>
+      <button data-scene="ocr" onclick="setScene('ocr')">3 OCR译框选</button>
+      <button data-scene="ocrDone" onclick="setScene('ocrDone')">4 OCR → 译</button>
+      <button data-scene="ocrPureCap" onclick="setScene('ocrPureCap')">5 纯OCR框选</button>
+      <button data-scene="ocrPure" onclick="setScene('ocrPure')">6 纯OCR</button>
+      <button data-scene="settings" onclick="setScene('settings')">7 设置</button>
+    </div>
+
+    <div class="hint" id="hintBox">
+      快捷键：输入 <kbd>⌥A</kbd> · OCR译 <kbd>⌥S</kbd> · 纯OCR <kbd>⇧⌥S</kbd>
+    </div>
+  </div>
+
+  <script>
+    const panel = document.getElementById('panel');
+    const prefs = document.getElementById('prefs');
+    const ocrPanel = document.getElementById('ocrPanel');
+    const input = document.getElementById('input');
+    const result = document.getElementById('result');
+    const resultText = document.getElementById('resultText');
+    const ocrMask = document.getElementById('ocrMask');
+    const ocrInput = document.getElementById('ocrInput');
+    const ocrStatus = document.getElementById('ocrStatus');
+    const copySource = document.getElementById('copySource');
+    const copyResult = document.getElementById('copyResult');
+    const copyOcr = document.getElementById('copyOcr');
+    const diffList = document.getElementById('diffList');
+    const hintBox = document.getElementById('hintBox');
+
+    const OCR_SAMPLE = 'The quick brown fox jumps over the lazy dog. Lexicon tools should feel instant — capture text, understand meaning, dismiss.';
+
+    let ocrMode = 'translate';
+    let ocrBaseline = '';
+
+    const translateDiff = [
+      '输入翻译 / OCR 翻译 / 纯 OCR 三条入口',
+      '纯 OCR：识别完成默认复制，改后手动再复制',
+      '默认系统翻译与系统 OCR，零配置'
+    ];
+    const settingsDiff = [
+      '翻译 / OCR 两套服务列表分开管理',
+      '可添加自定义提供商（名称 / Key / Base URL）',
+      '启用后可选为当前服务；系统项内置'
+    ];
+
+    const translateServices = [
+      { id: 'sys-tr', name: '系统翻译', builtin: true, enabled: true, key: '', url: '' },
+      { id: 'openai', name: 'OpenAI', builtin: false, enabled: true, key: 'sk-•••', url: 'https://api.openai.com/v1' }
+    ];
+    const ocrServices = [
+      { id: 'sys-ocr', name: '系统 OCR', builtin: true, enabled: true, key: '', url: '' }
+    ];
+    let currentTranslateId = 'sys-tr';
+    let currentOcrId = 'sys-ocr';
+
+    function uid(prefix) {
+      return prefix + '-' + Math.random().toString(36).slice(2, 8);
+    }
+
+    function renderCurrentSelect(selectEl, list, currentId) {
+      const enabled = list.filter((s) => s.enabled);
+      selectEl.innerHTML = enabled.map((s) =>
+        `<option value="${s.id}" ${s.id === currentId ? 'selected' : ''}>${s.name}</option>`
+      ).join('');
+      if (!enabled.some((s) => s.id === currentId) && enabled[0]) {
+        selectEl.value = enabled[0].id;
+        return enabled[0].id;
+      }
+      return currentId;
+    }
+
+    function renderSvcList(listEl, list, kind) {
+      listEl.innerHTML = list.map((s) => `
+        <div class="svc-card" data-id="${s.id}">
+          <div class="svc-top">
+            <div>
+              <span class="svc-name">${s.name}</span>
+              ${s.builtin ? '<span class="svc-tag">系统</span>' : ''}
+            </div>
+            <div class="svc-actions">
+              <button type="button" class="toggle ${s.enabled ? 'on' : ''}" data-act="toggle" title="启用"></button>
+              ${s.builtin ? '' : `
+                <button type="button" class="link" data-act="edit">编辑</button>
+                <button type="button" class="link danger" data-act="del">删除</button>
+              `}
+            </div>
+          </div>
+          <div class="svc-meta">${s.builtin ? '内置，无需配置' : (s.url || '未设置 Base URL')}</div>
+        </div>
+      `).join('');
+    }
+
+    function refreshServices() {
+      currentTranslateId = renderCurrentSelect(
+        document.getElementById('currentTranslate'), translateServices, currentTranslateId
+      );
+      currentOcrId = renderCurrentSelect(
+        document.getElementById('currentOcr'), ocrServices, currentOcrId
+      );
+      renderSvcList(document.getElementById('translateSvcList'), translateServices, 'translate');
+      renderSvcList(document.getElementById('ocrSvcList'), ocrServices, 'ocr');
+    }
+
+    function bindSvcList(listEl, list, kind) {
+      listEl.addEventListener('click', (e) => {
+        const card = e.target.closest('.svc-card');
+        if (!card) return;
+        const item = list.find((s) => s.id === card.dataset.id);
+        if (!item) return;
+        const act = e.target.closest('[data-act]')?.dataset.act;
+        if (act === 'toggle') {
+          if (item.builtin && item.enabled) return;
+          item.enabled = !item.enabled;
+          e.target.closest('.toggle').classList.toggle('on', item.enabled);
+          refreshServices();
+        } else if (act === 'del' && !item.builtin) {
+          const idx = list.findIndex((s) => s.id === item.id);
+          list.splice(idx, 1);
+          refreshServices();
+        } else if (act === 'edit' && !item.builtin) {
+          const form = document.getElementById(kind === 'translate' ? 'translateForm' : 'ocrForm');
+          const prefix = kind === 'translate' ? 'tf' : 'of';
+          form.hidden = false;
+          form.dataset.editId = item.id;
+          document.getElementById(prefix + 'Name').value = item.name;
+          document.getElementById(prefix + 'Key').value = item.key;
+          document.getElementById(prefix + 'Url').value = item.url;
+        }
+      });
+    }
+
+    function bindServiceForm(kind) {
+      const isTr = kind === 'translate';
+      const list = isTr ? translateServices : ocrServices;
+      const form = document.getElementById(isTr ? 'translateForm' : 'ocrForm');
+      const addBtn = document.getElementById(isTr ? 'addTranslateBtn' : 'addOcrBtn');
+      const prefix = isTr ? 'tf' : 'of';
+
+      addBtn.addEventListener('click', () => {
+        form.hidden = false;
+        delete form.dataset.editId;
+        document.getElementById(prefix + 'Name').value = '';
+        document.getElementById(prefix + 'Key').value = '';
+        document.getElementById(prefix + 'Url').value = '';
+      });
+      document.getElementById(prefix + 'Cancel').addEventListener('click', () => {
+        form.hidden = true;
+      });
+      document.getElementById(prefix + 'Save').addEventListener('click', () => {
+        const name = document.getElementById(prefix + 'Name').value.trim();
+        const key = document.getElementById(prefix + 'Key').value.trim();
+        const url = document.getElementById(prefix + 'Url').value.trim();
+        if (!name || !key) return;
+        const editId = form.dataset.editId;
+        if (editId) {
+          const item = list.find((s) => s.id === editId);
+          if (item) Object.assign(item, { name, key, url });
+        } else {
+          list.push({ id: uid(isTr ? 'tr' : 'ocr'), name, key, url, builtin: false, enabled: true });
+        }
+        form.hidden = true;
+        refreshServices();
+      });
+    }
+
+    document.getElementById('currentTranslate').addEventListener('change', (e) => {
+      currentTranslateId = e.target.value;
+    });
+    document.getElementById('currentOcr').addEventListener('change', (e) => {
+      currentOcrId = e.target.value;
+    });
+
+    bindSvcList(document.getElementById('translateSvcList'), translateServices, 'translate');
+    bindSvcList(document.getElementById('ocrSvcList'), ocrServices, 'ocr');
+    bindServiceForm('translate');
+    bindServiceForm('ocr');
+    refreshServices();
+
+    const scenes = {
+      idle: {
+        panel: true, prefs: false, ocr: false, ocrPanel: false,
+        text: '', out: '等待输入…', empty: true
+      },
+      typed: {
+        panel: true, prefs: false, ocr: false, ocrPanel: false,
+        text: 'The quick brown fox jumps over the lazy dog.',
+        out: '那只敏捷的棕色狐狸跳过了懒狗。', empty: false
+      },
+      ocr: {
+        panel: false, prefs: false, ocr: true, ocrPanel: false,
+        text: '', out: '', empty: true, mode: 'translate'
+      },
+      ocrDone: {
+        panel: true, prefs: false, ocr: false, ocrPanel: false,
+        text: OCR_SAMPLE,
+        out: '那只敏捷的棕色狐狸跳过了懒狗。词义工具应即时可用——捕捉文本、理解含义、随用随关。',
+        empty: false
+      },
+      ocrPureCap: {
+        panel: false, prefs: false, ocr: true, ocrPanel: false,
+        text: '', out: '', empty: true, mode: 'pure'
+      },
+      ocrPure: {
+        panel: false, prefs: false, ocr: false, ocrPanel: true,
+        ocrText: OCR_SAMPLE
+      },
+      settings: {
+        panel: false, prefs: true, ocr: false, ocrPanel: false,
+        text: '', out: '', empty: true
+      }
+    };
+
+    function syncCopyButtons() {
+      copySource.disabled = !input.value.trim();
+      copyResult.disabled = result.classList.contains('empty') || !resultText.textContent.trim();
+      copyOcr.disabled = !ocrInput.value.trim();
+    }
+
+    function syncOcrStatus() {
+      const dirty = ocrInput.value !== ocrBaseline;
+      ocrStatus.classList.remove('copied', 'dirty');
+      if (!ocrInput.value.trim()) {
+        ocrStatus.textContent = '';
+        return;
+      }
+      if (dirty) {
+        ocrStatus.textContent = '已修改，需手动复制';
+        ocrStatus.classList.add('dirty');
+      } else {
+        ocrStatus.textContent = '已复制到剪贴板';
+        ocrStatus.classList.add('copied');
+      }
+    }
+
+    async function copyText(text, btn) {
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        if (btn) {
+          const tip = btn.dataset.tip;
+          btn.dataset.tip = '已复制';
+          setTimeout(() => { btn.dataset.tip = tip; }, 800);
+        }
+      } catch (_) {}
+    }
+
+    async function showPureOcr(text) {
+      ocrBaseline = text;
+      ocrInput.value = text;
+      ocrPanel.classList.add('on');
+      await copyText(text);
+      syncCopyButtons();
+      syncOcrStatus();
+      ocrInput.focus();
+    }
+
+    function setDiff(items) {
+      diffList.innerHTML = items.map((t) => `<li>${t}</li>`).join('');
+    }
+
+    function setScene(name) {
+      const s = scenes[name];
+      document.querySelectorAll('.controls button').forEach((b) => {
+        b.classList.toggle('active', b.dataset.scene === name);
+      });
+      if (s.mode) ocrMode = s.mode;
+      prefs.classList.toggle('on', !!s.prefs);
+      panel.classList.toggle('hidden', !s.panel);
+      ocrPanel.classList.toggle('on', !!s.ocrPanel);
+      ocrMask.classList.toggle('on', s.ocr);
+
+      if (s.prefs) {
+        setDiff(settingsDiff);
+        hintBox.innerHTML = '翻译 / OCR 服务分开展示与管理。<br />可添加自定义提供商；启用后出现在当前服务下拉。';
+        refreshServices();
+        return;
+      }
+
+      setDiff(translateDiff);
+
+      if (s.ocrPanel) {
+        hintBox.innerHTML = '纯 OCR：识别完成默认复制。<br />改动后状态变为「需手动复制」。';
+        showPureOcr(s.ocrText || '');
+        return;
+      }
+
+      if (s.ocr) {
+        hintBox.innerHTML = ocrMode === 'pure'
+          ? '纯 OCR 框选中 · 松手后出结果面板'
+          : 'OCR 翻译框选中 · 松手后写入翻译面板';
+        return;
+      }
+
+      hintBox.innerHTML = '快捷键：输入 <kbd>⌥A</kbd> · OCR译 <kbd>⌥S</kbd> · 纯OCR <kbd>⇧⌥S</kbd>';
+      input.value = s.text || '';
+      resultText.textContent = s.out || '等待输入…';
+      result.classList.toggle('empty', s.empty);
+      syncCopyButtons();
+      if (s.panel) input.focus();
+    }
+
+    function hidePanel() { panel.classList.add('hidden'); }
+    function hideOcrPanel() { ocrPanel.classList.remove('on'); }
+
+    document.getElementById('prefsNav').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-pane]');
+      if (!btn) return;
+      const pane = btn.dataset.pane;
+      document.querySelectorAll('#prefsNav button').forEach((b) => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.prefs-pane').forEach((p) => p.classList.toggle('active', p.id === `pane-${pane}`));
+    });
+
+    ocrMask.addEventListener('click', () => {
+      setScene(ocrMode === 'pure' ? 'ocrPure' : 'ocrDone');
+    });
+    input.addEventListener('input', syncCopyButtons);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        if (!input.value.trim()) return;
+        resultText.textContent = '（原型）' + input.value.trim();
+        result.classList.remove('empty');
+        syncCopyButtons();
+      }
+      if (e.key === 'Escape') hidePanel();
+    });
+    ocrInput.addEventListener('input', () => {
+      syncCopyButtons();
+      syncOcrStatus();
+    });
+    ocrInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') hideOcrPanel();
+    });
+    copySource.addEventListener('click', () => copyText(input.value, copySource));
+    copyResult.addEventListener('click', () => copyText(resultText.textContent, copyResult));
+    copyOcr.addEventListener('click', async () => {
+      await copyText(ocrInput.value, copyOcr);
+      ocrBaseline = ocrInput.value;
+      syncOcrStatus();
+    });
+
+    setScene('idle');
+  </script>
+</body>
+</html>

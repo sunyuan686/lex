@@ -1,0 +1,42 @@
+name: Lex
+options:
+  bundleIdPrefix: app.lex
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+  xcodeVersion: "15.0"
+  projectFormat: xcode15_0
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.10"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+targets:
+  Lex:
+    type: application
+    platform: macOS
+    sources:
+      - path: Lex
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.lex.Lex
+        INFOPLIST_FILE: Lex/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Lex/Lex.entitlements
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: 6H43LM8996
+        ENABLE_HARDENED_RUNTIME: true
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        LD_RUNPATH_SEARCH_PATHS: "@executable_path/../Frameworks"
+        COMBINE_HIDPI_IMAGES: true
+    info:
+      path: Lex/Info.plist
+      properties:
+        CFBundleName: LEX
+        CFBundleDisplayName: LEX
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSMinimumSystemVersion: "$(MACOSX_DEPLOYMENT_TARGET)"
+        LSUIElement: true
+        NSHighResolutionCapable: true
+        NSScreenCaptureUsageDescription: LEX 需要屏幕录制权限以进行截图 OCR。
