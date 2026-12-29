@@ -1,6 +1,6 @@
 name: Lex
 options:
-  bundleIdPrefix: app.lex
+  bundleIdPrefix: com.sunyuan
   deploymentTarget:
     macOS: "14.0"
   createIntermediateGroups: true
@@ -20,7 +20,7 @@ targets:
       - path: Lex
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.lex.Lex
+        PRODUCT_BUNDLE_IDENTIFIER: com.sunyuan.Lex
         INFOPLIST_FILE: Lex/Info.plist
         CODE_SIGN_ENTITLEMENTS: Lex/Lex.entitlements
         CODE_SIGN_STYLE: Automatic

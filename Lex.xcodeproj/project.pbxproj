@@ -260,7 +260,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				INFOPLIST_FILE = Lex/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../Frameworks";
-				PRODUCT_BUNDLE_IDENTIFIER = app.lex.Lex;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sunyuan.Lex;
 				SDKROOT = macosx;
 			};
 			name = Release;
@@ -399,7 +399,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				INFOPLIST_FILE = Lex/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../Frameworks";
-				PRODUCT_BUNDLE_IDENTIFIER = app.lex.Lex;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sunyuan.Lex;
 				SDKROOT = macosx;
 			};
 			name = Debug;
